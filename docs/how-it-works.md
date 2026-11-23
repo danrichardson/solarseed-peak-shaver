@@ -150,7 +150,9 @@ readings move again; `stale_minutes` is added to the daily scorecard and
 `battery_data_stale` to the `Learned Plan` sensor. The classic planner, while the
 readings are frozen, may start a charge but never stops one or releases a hold. Needs
 the load or grid power sensor; a hold can keep the gauge still for hours, so the gauge
-alone is not used. Choose the timeout to suit the configured sensors.
+alone is not used.
+
+*An idle system is not frozen (0.8.1).* When every configured power sensor reads 10 W or less, the unchanged timer restarts. A feed stuck on a non-zero value can still be detected. A feed frozen while idle cannot be distinguished from normal stillness; the inverter protection remains the backstop.
 
 **After a restart.** The classic planner's first calculation may start a charge but
 never stops one or releases a hold (0.7.1 fired nothing at all, which skipped a needed
@@ -228,7 +230,7 @@ exactly on a boundary the worse grade wins:
 | Grid kWh in peak | under 0.2 | exactly 0.2 | over 0.2 |
 | Grid kWh in mid-peak | under 0.5 | 0.5 or more | - |
 | Handover (gauge hit the floor in the rate window) | none | any | - |
-| Longest frozen-data stretch | 30 min or less | over 30 | over 60 |
+| Longest frozen-data stretch (an idle system is not frozen) | 30 min or less | over 30 | over 60 |
 | Inverter commands | all followed | - | one ignored after retries |
 | Gauge at peak end vs predicted | within 10 points | off by more | - |
 
