@@ -192,13 +192,20 @@ Private recorder replays are not independent capacity measurements. Compare runs
 
 ## 0.8.1 additions
 
-**Startup guards (the classic planner).** Transient zero readings during setup can incorrectly request charging. Three rules now apply:
+**Startup guards (the classic planner).** A transient zero during setup can look like an empty battery. An energy helper should become unavailable when its source gauge is unavailable. In the code, three rules apply:
 
-- A battery reading that is unavailable, unknown, empty or not a finite number is missing,
-  not 0 kWh. The calculation raises `UpdateFailed` (no calculation, no event, one log
-  line from HA); at setup HA retries until the sensor has a number. The battery and
-  checkpoint listeners ignore such readings too, so they can no longer "reach the
-  target" or pull the day's minimum to 0. A numeric 0.0 is still a reading.
+- A battery reading that is unavailable, unknown, empty or not a finite number (or an
+  entity that does not exist yet) is missing, not 0 kWh. The classic calculation is then
+  skipped and nothing fires; the sensors keep their last values (unknown before the
+  first calculation), and one warning is logged per gap. Setup does not fail over it:
+  the learned planner is the one in control and does not use this sensor, so a failed
+  first refresh would have kept it from starting. An empty solar forecast is treated the
+  same way. When a battery reading comes back, the listener asks for a recalculation
+  (still the restricted first one after a start) instead of waiting for the next
+  scheduled run. The battery and checkpoint listeners ignore missing readings too, so
+  they can no longer "reach the target" or pull the day's minimum to 0, and a charge
+  target that was never calculated is never "reached". A numeric 0.0 is still a reading,
+  which is why the next rule exists.
 - The first calculation after a start that wants a charge does not act on it. It
   schedules a second calculation `STARTUP_CONFIRM_SECONDS` (60) later and records no
   prediction snapshot. That second look may start the charge, but, like the first, never
