@@ -1,5 +1,7 @@
 # Solarseed Peak Shaver — Verification Checklist
 
+> Historical checklist for the original classic scorecard. See the [handoff](../HANDOFF.md) for current verification.
+
 After updating to v0.6.0, use this checklist to confirm everything is working correctly.
 
 ---

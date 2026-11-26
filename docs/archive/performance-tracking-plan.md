@@ -1,5 +1,7 @@
 # Performance Tracking & Feedback Plan
 
+> Historical design for the original classic scorecard. See the [tuning log](../tuning-log.md) for the current performance review.
+
 ## Goal
 
 Quantify how well the peak shaver algorithm predicts when to charge (and when not to). Build a data collection layer, a daily scoring system, and a dynamic feedback loop that tunes the algorithm based on observed reality.

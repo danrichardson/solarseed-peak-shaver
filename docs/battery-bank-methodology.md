@@ -5,8 +5,9 @@ it, and the design that follows. Written 2026-11-15. The system is bespoke, but 
 method is not: it applies to any setup where the inverter's "percent" is the only gauge
 and you have reason to distrust it.
 
-Measured results live in `docs/winter-2026-findings.md` (sections 2f and 7). This file
-is the approach and the reasoning.
+Measured results live in [Winter 2026 findings](winter-2026-findings.md), sections 2f and 7.
+The proposed design below is the November 15 draft. See the
+[runtime reference](how-it-works.md) for what shipped.
 
 ## The situation
 

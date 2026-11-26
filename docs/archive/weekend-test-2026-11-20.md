@@ -1,5 +1,7 @@
 # Weekend low-end test, Fri 2026-11-20 21:00 to Mon 2026-11-23 07:00
 
+> Completed November 2026 experiment. The checklist, commands and approvals apply to that test only. See the [handoff](../HANDOFF.md) for current status.
+
 Tick the boxes as you go (`[ ]` -> `[x]`). Owner of each step in brackets:
 **[Dan]**, **[Claude]**, or **[box]** (a temporary automation on Home Assistant).
 Every change on the box is listed here and still gets a notify before it happens.

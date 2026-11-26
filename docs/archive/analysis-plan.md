@@ -1,5 +1,7 @@
 # Winter 2026 Analysis Brief
 
+> Historical analysis brief and decisions log (November 2026). Access steps, hypotheses and phase statuses reflect that investigation. See the [handoff](../HANDOFF.md) for current work.
+
 Started 2026-11-05, expanded 2026-11-13. This is a self-contained handoff: a fresh agent
 should be able to run the whole analysis from this file plus `AGENTS.md` and
 `docs/how-it-works.md`. Read those two first.

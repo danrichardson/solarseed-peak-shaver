@@ -14,12 +14,12 @@ into inverter mode changes.
 
 Owner's live system: Bluetti AC500 (mode entity `select.ac500_ups_mode`), battery kWh
 sensor `sensor.available_battery_kwh`, Solcast forecast, PGE (Oregon) Time of Day plan.
-Battery capacity configured 23.5 kWh. See `docs/how-it-works.md` for the full runtime
-behavior and `docs/analysis-plan.md` for the current overhaul effort.
+Battery capacity configured 23.5 kWh. See `docs/how-it-works.md` for runtime behavior
+and `docs/README.md` for the documentation index.
 
 **What to build next is in `ROADMAP.md`** (say `work on the next chunk in ROADMAP.md`).
 **How finished work is checked is in `REVIEW.md`** (say `review the last chunk per REVIEW.md`).
-`docs/HANDOFF.md` has the current state of the live box and the history.
+`docs/HANDOFF.md` has the last verified state of the live box and the release decisions.
 
 ## Repo layout
 
@@ -35,7 +35,7 @@ behavior and `docs/analysis-plan.md` for the current overhaul effort.
 | `tools/analyze_performance.py` | Stdlib-only SPC analysis of `export_history` CSVs |
 | `tools/claude_analysis_prompt.md` | Prompt templates for LLM analysis of exports |
 | `peak_shaver_original.py` | The pre-integration AppDaemon script (historical reference) |
-| `docs/` | how-it-works, analysis plan, perf-tracking design, verification + export guides |
+| `docs/` | Handoff, runtime reference, tuning log, export guide, research and archive |
 | `tests/` | pytest suite with HA mocked (`tests/ha_mocks.py`) - no HA install needed |
 
 Sibling repo `../homeassistant_stuff` holds older exported HA YAML (pre-integration
@@ -82,6 +82,6 @@ Key files on the HA config volume (reachable through the File editor add-on if n
 ## Analysis workflow
 
 1. Pull raw data off the box into a gitignored/scratch location (never commit household energy data unless Dan asks).
-2. Prefer raw HA history/statistics over the integration's own scorecards - the scorecards depend on the very calculations under suspicion (see `docs/analysis-plan.md`).
+2. Prefer raw HA history/statistics over the integration's own scorecards - the scorecards depend on the very calculations under suspicion (see `docs/archive/analysis-plan.md`).
 3. `tools/analyze_performance.py` works on `export_history` CSVs; ad-hoc analysis can use pandas in a scratch venv.
-4. Record findings and decisions in `docs/analysis-plan.md` (or a dated doc in `docs/`).
+4. Record performance reviews and tuning decisions in `docs/tuning-log.md`. Update `docs/HANDOFF.md` for a change in the verified live state.

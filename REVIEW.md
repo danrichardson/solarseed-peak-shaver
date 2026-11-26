@@ -157,8 +157,8 @@ answer.
 - Wanting it more general. This is one house and, at 1.0, a few strangers. The recoverable
   waste is about $10 a month.
 - Sending back for taste on a plumbing chunk, or passing a taste chunk without quoting Dan.
-- Re-deriving what the findings already settled (`docs/HANDOFF.md`, "Facts learned this
-  week - do not re-derive").
+- Re-deriving measured behavior recorded in `docs/winter-2026-findings.md` and the
+  release decisions in `docs/HANDOFF.md`.
 - Holding the pace up. Dan's standard for a chunk is hours, not days.
 
 ## 9. Lessons

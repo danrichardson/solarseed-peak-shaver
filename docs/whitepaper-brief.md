@@ -1,7 +1,8 @@
 # Brief: turn the winter 2026 work into a white paper
 
-This is a prompt for an agent. Hand it over as written, in a session opened at the root
-of this repo on the workstation that holds `analysis/` (the data is not in git).
+Use this brief when the white paper is requested, on the workstation that holds
+`analysis/`. The dated findings and design table are the paper's historical source notes.
+See the [handoff](HANDOFF.md) for the current integration and deployment.
 
 ---
 
@@ -19,10 +20,10 @@ the two pending sections below have real data.
 
 Length: 12 to 20 pages. Figures and tables numbered and captioned. Page numbers.
 
-**Status (2026-11-22).** A reproducible revision 0.9 already exists: build package in
-`analysis/whitepaper/` (one command, `python analysis/whitepaper/build.py`), output in
-`docs/whitepaper/`, written before the low-end test. Update that package; do not start
-over. The low-end test (weekend of 2026-11-21) is done, so section 11 now has real data:
+**Status.** Revision 0.9 dates from before the low-end test. The build package is at
+`analysis/whitepaper/` (run `python analysis/whitepaper/build.py`). The local review copy
+is archived under `analysis/archive/2026-11-26/docs/whitepaper/`. Use the existing build
+package for the next revision. The November 21 test supplied the data for section 11:
 make the next revision 0.95. Revision 1.0 still waits for one pending item, a week with
 the learned planner in control (section 10, figure 15).
 
@@ -47,11 +48,11 @@ means), and the design that follows (a planner that measures instead of assuming
 
 1. `docs/battery-bank-methodology.md` - the method, the principles, the mistakes.
 2. `docs/winter-2026-findings.md` - every measurement, with corrections marked.
-3. `docs/analysis-plan.md`, "Decisions log" at the bottom - what was decided, when, why.
+3. `docs/archive/analysis-plan.md`, "Decisions log" at the bottom - what was decided, when, why.
 4. `docs/how-it-works.md` - how the integration and both planners work.
 5. `analysis/scripts/` - the code behind every number. `analysis/data/raw/` - the data.
 6. `README.md` - what the integration is, for the introduction.
-7. The low-end test: `docs/weekend-test-2026-11-20.md` (what was done, minute by minute)
+7. The low-end test: `docs/archive/weekend-test-2026-11-20.md` (what was done, minute by minute)
    and its data, all local:
    - `analysis/data/raw/lowend_2026-11-21.csv` - one row a minute, Fri 22:26 to Sun:
      gauge, mode, reserve, AC in/out, solar, B300 pack voltage, four Vatrer voltages and

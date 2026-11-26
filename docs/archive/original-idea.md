@@ -1,5 +1,7 @@
 # SetTargetSOC - Battery Charge Optimization for TOU Rate Avoidance
 
+> Historical proposal for the original AppDaemon script. See the [runtime reference](../how-it-works.md) for the integration.
+
 *AppDaemon script for Home Assistant. Part of the Johnny Solarseed / Portland house solar system.*
 
 ------

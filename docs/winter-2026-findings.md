@@ -1,12 +1,11 @@
 # Winter 2026 Findings
 
-Working record for the analysis in `docs/analysis-plan.md`. Numbers come from raw Home
-Assistant recorder data (states, 5-minute and hourly statistics, logbook) and the
-integration's diagnostics download, pulled read-only on 2026-11-13. Raw data and the
-scripts that produced these tables are in `analysis/` (gitignored). Nothing on the live
-box was changed.
-
-Status: first pass. Items marked OPEN are not settled.
+Measured findings and dated updates from the November 2026 investigation. The
+[original brief and decisions log](archive/analysis-plan.md) gives the scope. The first
+pull on 2026-11-13 was read-only and included Home Assistant recorder data and integration
+diagnostics. Raw data and scripts stay under ignored `analysis/`. The sections below
+record the software and settings in use at the time. See the [handoff](HANDOFF.md) for
+the latest verified deployment.
 
 ## 1. What the box is actually configured to do
 

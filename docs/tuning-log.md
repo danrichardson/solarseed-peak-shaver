@@ -44,15 +44,13 @@ planner in control it grades a plan nobody follows, and the owner had stopped re
   the peak-end prediction was off the same way by more than 8 points on average (5 or
   more days with a prediction). Watch when there is a Fair day and no reason to review.
 
-**What we saw.** Nothing yet: 0.8.1 is not installed. Baseline for comparison, from the
-validation plan in `docs/HANDOFF.md`: the six weekdays before the low-end test
-(2026-11-04 to 11-13) averaged 1.8 kWh mid-peak and 0.6 kWh peak of battery charging per
-day on the classic planner; a Monday on a full bank (2026-11-16) had none. The week of
-2026-11-23 is a poor before/after week (the household's weekday schedule changes and
-Thursday 11-26 is a PGE holiday the integration does not know yet, ROADMAP item 7);
-leave 11-26 out and judge it by the per-day targets and `replay_cost.py`.
+**Baseline.** The six weekdays before the low-end test (2026-11-04 to 11-13) averaged
+1.8 kWh mid-peak and 0.6 kWh peak of battery charging per day on classic. The first
+Monday on a full bank (2026-11-16) had none. Compare per-day targets and use
+`replay_cost.py` to price different policies against the same load and solar.
 
-**Next review.** One week after 0.8.1 is installed. Check first whether the thresholds
+**First review, from 2026-11-30.** Exclude 11-22 and 11-23 for atypical inverter
+load, and 11-26 because 0.9.3 treats Thanksgiving as off-peak. Check first whether the thresholds
 sort the days the way a human would (a Good day should not need a second look), and
 whether the 7-day window and the bias limit of 8 points are too tight or too loose.
 
@@ -127,7 +125,7 @@ and AC output all under 10 W). At the configured 23.5 kWh per 100% that is 0.25 
 
 **Whole-house baseline.** The same days give an idle baseline for the whole house, because
 the loads normally on the inverter were on the mains instead. Source: the Emporia Vue mains
-sensor (5-minute means, see `docs/analysis-plan.md`) minus the AC500's grid input, over the
+sensor (5-minute means, see `docs/archive/analysis-plan.md`) minus the AC500's grid input, over the
 hours the inverter was not charging. The Vue is the independent whole-house monitor, not the
 billing meter.
 - Overnight, the three hours before dawn on 11-23: about 570 W, which is 13.7 kWh a day if

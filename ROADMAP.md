@@ -15,8 +15,8 @@ You are an implementing agent. Do exactly one chunk, then stop.
 1. **Read:** `AGENTS.md`, the "RESUME HERE" section of `docs/HANDOFF.md`, then this file top
    to bottom. Section 3 (Dan's steer) outranks everything below it. For a chunk marked taste
    or care also read sections 3, 4 and 6 of `REVIEW.md`.
-2. **Look around:** `git status`, `git log -5`, `git log origin/main..main`. Untracked and
-   not ours, never stage: `docs/ac500-ui-screens.zip`, `docs/whitepaper/`. If someone else's
+2. **Look around:** `git status`, `git log -5`, `git log origin/main..main`. Keep owner
+   files and generated white paper drafts out of Git. If someone else's
    uncommitted work is in the tree, do nothing, notify Dan and stop.
 3. **Take the pulse before building.** `python -m pytest -q` must be green before you touch
    anything (402 passed, 1 skipped on 2026-11-23). If `analysis/.ha_token.json` exists, look
@@ -124,8 +124,7 @@ What has been learned so far (details in `docs/HANDOFF.md` and
   and peak, and what it costs. The recoverable waste is about $10 a month, so keep every
   feature proportionate.
 - The learned planner is in control on the owner's box since 2026-11-22. The classic
-  planner still computes beside it. From 1.0 classic is legacy: selectable, no new features
-  (a default taken on 2026-11-23; Dan has not ruled on it).
+  planner still computes beside it. From 0.9.3 classic is legacy and remains selectable.
 - The integration never talks to the inverter. It fires three events; blueprints act. Event
   names and `CONF_*` keys are contracts.
 - Sensors lie at the edges: 0 for unknown at startup, exact stillness when idle, the
@@ -203,8 +202,8 @@ tomorrow from 21:00.
   of the week") uses today-TOU and tomorrow-not-TOU. With holidays that also fires on the
   evening before a mid-week holiday. Decide what is right and test it.
 - `planner.py` takes `is_tou_today` and `is_tou_tomorrow` as inputs and needs no change.
-- Rules and test dates: `docs/ROADMAP.md` item 7. The false alarm: `docs/HANDOFF.md`,
-  "What is left to develop", item 1.
+- Rules and test dates: `docs/ROADMAP.md` item 7. The false alarm: `docs/how-it-works.md`,
+  "0.8.2 additions", under "Hold at full".
 
 **Defaults for the open points**
 
