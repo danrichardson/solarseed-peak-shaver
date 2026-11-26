@@ -1,12 +1,76 @@
-# How the Peak Shaver Actually Works (v0.6.0)
+# How the Peak Shaver Works
 
-Reverse-engineered from the code on 2026-11-05. The README describes intent; this
-describes behavior. Line refs are to `custom_components/solarseed_peak_shaver/coordinator.py`.
+This reference records behavior by release through 0.9.3. Start with the
+[handoff](HANDOFF.md) for the installed state, [0.9.1](#091-additions) for current
+tariffs and [0.9.3](#093-additions) for setup and planner defaults. The
+[0.8.2 holiday section](#082-additions) explains the holiday schedule.
 
-The sections up to "Learned planner (0.7.0)" describe the **classic planner, legacy from
-0.9.3**: selectable, still computing beside the learned planner, no new features. A new
-install with the house load and grid sensors starts on the learned planner ("0.9.3
-additions").
+The sections from [Rate model](#rate-model) to [Learned planner](#learned-planner-070)
+describe the original
+**0.6.0 classic planner** as observed on 2026-11-05. Line references in that part
+refer to that version of `coordinator.py`. Classic is a selectable legacy planner
+since 0.9.3. A new install with house load and grid power sensors starts on learned.
+
+## Learned planner at a glance
+
+The 0.9.3 learned planner tries to cover expensive hours with solar and stored energy.
+It reads the tariff calendar, the battery gauge, learned battery and hourly load
+profiles, and the solar forecast. It picks one inverter mode at a time. **Discharge**
+means solar first, then battery, with grid fallback. **Hold** leaves the battery
+available for later and lets the grid serve the load. **Charge** uses the grid to
+replenish the battery. [Planner code](../custom_components/solarseed_peak_shaver/planner.py)
+and [hold blueprint](../blueprints/automation/solarseed_peak_shaver/preserve_start.yaml).
+
+```mermaid
+flowchart TD
+    Rate{"Which rate window is active?"}
+    Rate -->|Peak| Peak["Use solar, then battery"]
+    Rate -->|Mid-peak| Mid["Use solar and battery<br/>Top up if needed for peak"]
+    Rate -->|Off-peak| Night{"Preparing for a day with higher rates?"}
+    Night -->|Yes| Precharge["Plan the precharge<br/>Hold when the target is reached"]
+    Night -->|No| Weekly{"Weekly full charge due?"}
+    Weekly -->|Yes| Full["Charge to full"]
+    Weekly -->|No| Offpeak["Use solar, then battery"]
+```
+
+- **Mid-peak:** estimate what will be left at peak start after serving the remaining
+  mid-peak load. If that falls short of the expected peak need plus a reserve, start
+  the top-up as late as the estimated charge rate allows and stop by peak start.
+- **Before a day with higher rates:** plan from the prior evening through the start of
+  mid-peak. The default full-charge months are November through January. In those
+  months, or when the gauge is unavailable or the model is still learning, charge to
+  full if needed and then hold. In other months, size the target from learned load
+  and discounted solar and time the charge to finish by mid-peak. While still on
+  battery with a surplus above that target, the planner can let the surplus run down.
+- **Weekly full charge:** after the last TOU day of the week, finish the pending
+  top-up in a full-charge month. Once it finishes, the usual off-peak rule applies.
+
+### Thanksgiving and winter weekends
+
+With the default PGE schedule, Thanksgiving and weekends are off-peak all day.
+Thanksgiving day reaches the final off-peak branch, so the house
+can draw down the battery under normal load. The AC500 can switch to grid and
+perform its own recovery charge at the floor. From 21:00 on Thanksgiving, the
+planner prepares for Friday and may start the full precharge. The Friday weekly
+top-up is a separate rule. [Thanksgiving tests](../tests/test_holidays.py#L114)
+
+The released learned planner uses solar-first operation as the off-peak fallback in this version. Household design records and backtests are retained privately. A full-charge policy and the decision about when to use stored energy are separate choices.
+
+### Where holding could save energy
+
+With little solar and the same off-peak price all day, using stored grid energy
+and replacing it that night can add round-trip losses. For example, at an
+illustrative 90% round-trip efficiency, delivering 9 kWh from the battery and
+restoring its starting charge takes 10 kWh from the grid. Grid passthrough for the
+same 9 kWh of load avoids that extra 1 kWh. Holding can also leave more charge for
+the next expensive window and avoid a low-battery recovery charge.
+
+A useful comparison is to replay the released policy and a winter hold on the same
+load and solar, through the next TOU day's mid-peak start. Keep the starting and
+ending charge comparable and count off-peak purchases, any recovery charge, and PV
+used or curtailed. Solar-first operation can make better use of sunny hours by
+creating headroom for PV. Check how much PV the AC500 can use in its configured hold
+mode before estimating savings.
 
 ## Rate model
 
@@ -18,9 +82,9 @@ Three hard-coded tiers, hour boundaries from config (defaults = PGE Time of Day)
 | Mid-peak | 07:00 - 17:00 | $0.18 |
 | Peak | 17:00 - 21:00 | $0.44 |
 
-Rates themselves are not in the integration; only `tools/analyze_performance.py` hard-codes
-them (plus a 15% round-trip loss). Holidays are not handled. (Since 0.8.2 holidays are, and
-since 0.9.1 the tariff with its prices is data; see "0.9.1 additions".)
+In 0.6.0, the analysis script used these rates and assumed a 15% round-trip loss,
+and the integration used weekday hours year-round. Holiday-aware planning shipped in
+[0.8.2](#082-additions) and configurable prices in [0.9.1](#091-additions).
 
 ## Daily timeline (weekday, default config)
 
@@ -247,9 +311,8 @@ gets a new `health` field (date, grade, reasons, grid kWh, dollars, gauge at pea
 predicted gauge, signed error `predicted - actual`, longest frozen stretch, commands not
 followed); the old grade fields stay and the store schema is unchanged. The learned
 summary gained `stale_longest_min`, `command_retries` and `commands_not_followed` to feed
-it. Weekends are not graded (the scoring timer skips them); holidays follow with
-ROADMAP item 7. A day with no grid readings and no frozen data is not graded and sends
-nothing.
+it. The scoring timer skips non-TOU weekends, and since 0.8.2 it skips tariff holidays
+as well. A day with no grid readings and no frozen data is not graded.
 
 **Health sensor** (`Solarseed Peak Shaver Health`): `good`, `watch` or `review` over the
 last 7 graded days, unknown until the first. Review when any of the 7 was Poor, or the
@@ -278,10 +341,11 @@ tomorrow, the price window it books grid energy under, the handover record and t
 profile (live and backfill). Nothing else in the integration looks at the day of the week.
 
 A holiday is handled like a weekend day: the evening before it is not a pre-TOU night (no
-charge for it), the day itself is off-peak all day (no mid-peak or peak window, grid
-energy booked as off-peak), it is not scored, graded or messaged, and its load goes into
-the learner's "other days" history. On the holiday evening the night rule plans the next
-TOU day's charge as usual.
+charge for it). The tariff is off-peak all day and the learned planner defaults to
+solar first, then battery, then grid, subject to the inverter's normal low-battery
+handover. Grid energy is booked as off-peak and the load goes into the learner's
+"other days" history. There is no holiday scorecard or daily grade. On the holiday
+evening the night rule prepares for the following day if it is a TOU day.
 
 The option `holiday_preset` has two values. `pge` (the default, also when the key is
 absent from an entry saved by an older version) is PGE Time of Day: New Year's Day,
