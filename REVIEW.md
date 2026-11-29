@@ -58,7 +58,8 @@ this standard. Fix it or note it; send back only what is unsafe or wrong.
 
 **Settings** (2026-11-23): "do we need to put any kind of GUI or editor on the parameters"
 
-**From the record, not verbatim** (dates as logged in `docs/HANDOFF.md`):
+**From the record, not verbatim** (dates as logged in the handoff before 2026-11-26,
+`git show 70f2479:docs/HANDOFF.md`):
 
 - 2026-11-16: success is grid energy through the inverter in mid-peak and peak, and what it
   costs. Load outside the inverter is by design and not counted.
@@ -190,3 +191,7 @@ One line per review, newest last.
   A version number in `hacs.json` is a claim about every HA attribute the code touches:
   list them and read the tag. And keep a check's claim to what it measures: a listener
   count says an automation hears the event, not that the inverter moves.
+- 2026-11-28 (winter off-peak investigation): a live test plan is a change to the box too.
+  Walk what the running integration does while a person changes the inverter by hand: the
+  command check resent and would have raised "inverter not responding" 17 minutes in, and
+  the setup check would have opened a repair. Read `_act` and `setup_check.py` against the timeline.

@@ -4,6 +4,8 @@
 
 P1-P5 are installed. Owner inspection of the new UI remains open. The next data review
 is from 2026-11-30; P6 still requires that review and Dan's word. No next build is queued.
+The winter off-peak investigation (2026-11-26, reviewed 2026-11-28) kept the released
+rule; its supervised routing test waits for Dan's word (`docs/tuning-log.md`).
 
 Implementation instructions are here; the other half is [REVIEW.md](REVIEW.md).
 Method: `~/src/AGENTS-plan-and-review.md`. Set up 2026-11-23.
