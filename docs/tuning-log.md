@@ -146,3 +146,43 @@ and only felt outside the full-charge months). Leave both out of load-profile an
 the first review; their scorecards are not comparable with the other days. The Health
 sensor's first graded day (11-23: `good`, 0 kWh from the grid) is one of them. No code change
 was made for this.
+
+## 2026-11-26 - offline winter off-peak policy investigation
+
+Compared the released v0.9.3 off-peak fallback with an experimental winter hold,
+keeping weekly top-ups and next-TOU precharge rules intact and accounting for
+ending usable energy through the next TOU day's peak. Raw data, reproducible
+scripts, validation checks, and conditional results stay under ignored
+`analysis/winter_offpeak/`; source exports remain under ignored `analysis/data/`.
+
+The investigation supports the mechanism of flat-rate cycling losses, but the
+available observations do not validate a savings estimate. Meter closure and
+daylight PV routing in TIME_CONTROL remain unresolved. Plausible hold-mode PV
+behavior changes which policy wins. Thanksgiving 2026 is not in the saved data.
+
+Recommendation: retain the released rule provisionally. Establish hold-mode PV
+behavior and independently metered cycle efficiency before choosing a blanket
+winter hold or a forecast-based alternative. No production access, configuration,
+planner change, deployment, or change to the verified live state was made.
+
+### Follow-up: current read-only evidence
+
+An authorized read-only pull on November 26 recovered current hourly forecasts
+and partial Thanksgiving observations. The following Friday endpoint is still in
+the future. Historical forecast records omit hourly detail; sparse older state
+snapshots retain it but do not cover the comparison periods. Recent hold intervals
+still do not establish daylight PV routing, and independent meter closure remains
+unresolved. Decision: need a supervised daylight routing measurement with
+independent inverter metering before choosing a policy. The concrete test proposal
+and reproducible audit remain under ignored `analysis/winter_offpeak/followup/`.
+No control changes were made. The released planner remains unchanged.
+
+Review (2026-11-28, keep the released rule; plan corrected): reread the paired results.
+The hold-mode PV assumption flips the sign. With direct PV-to-load in TIME_CONTROL, the
+hold wins by 1.3-2.6 kWh in seven of eight periods. With battery-only or blocked PV, the
+released rule wins in seven of eight, by up to 6 kWh. Either way it is about $0.05-0.55
+a weekend at off-peak price, a few dollars a winter. The routing test is worth running
+only as a cheap supervised check. Corrected the scratch test plan: turning the
+automations off leaves the planner's command check running, which would raise a false
+"inverter not responding" alert and a repair issue. The default is now to disable the
+Solarseed entry for the test. No code changed; 696 passed, 9 skipped.

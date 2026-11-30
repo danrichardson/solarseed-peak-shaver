@@ -14,6 +14,8 @@ open verification. The [root roadmap](../ROADMAP.md) holds the active build plan
 
 ## Research and writing
 
+- [Winter off-peak hold handoff](winter-offpeak-handoff.md) gives a fresh agent the
+  test, decision criteria and conditional implementation plan.
 - [Winter 2026 findings](winter-2026-findings.md) records measured results and corrections.
 - [Battery bank methodology](battery-bank-methodology.md) explains the experimental design
   and why the gauge needed a learned model.
