@@ -115,9 +115,20 @@ class TestPeakAndMidPeak:
         ln, lp = trained()
         assert decide(inputs("2026-11-16T10:00", None), ln, lp).mode == MODE_DISCHARGE
 
-    def test_weekend_daytime_is_plain_discharge(self):
+    def test_weekend_daytime_holds_in_full_months(self):
+        # Winter weekend: little solar, and the battery spent at the off-peak rate is bought
+        # back at the same rate that night, plus the round-trip loss and any recovery charge.
         ln, lp = trained()
-        d = decide(inputs("2026-11-21T12:00", 20.0, tou_today=False, tou_tomorrow=False), ln, lp)
+        for gauge, full in ((20.0, False), (85.0, False), (100.0, True)):
+            d = decide(inputs("2026-11-21T12:00", gauge, tou_today=False, tou_tomorrow=False,
+                              bank_full=full), ln, lp)
+            assert d.mode == MODE_HOLD and d.phase == "off-peak"
+        d = decide(inputs("2026-11-22T15:00", 60.0, tou_today=False, tou_tomorrow=True), ln, lp)
+        assert d.mode == MODE_HOLD                      # Sunday afternoon, before the 21:00 charge
+
+    def test_weekend_daytime_is_plain_discharge_outside_full_months(self):
+        ln, lp = trained()
+        d = decide(inputs("2026-03-21T12:00", 20.0, tou_today=False, tou_tomorrow=False), ln, lp)
         assert d.mode == MODE_DISCHARGE and d.phase == "off-peak"
 
 
@@ -208,7 +219,7 @@ class TestWeeklyTopUp:
         assert going.mode == MODE_CHARGE
         done = decide(inputs("2026-11-21T10:00", 100.0, tou_today=False, tou_tomorrow=False,
                              topup_pending=True, bank_full=True), ln, lp)
-        assert done.mode == MODE_DISCHARGE
+        assert done.mode == MODE_HOLD                   # full stays full for the weekend
 
     def test_no_top_up_outside_full_months(self):
         ln, lp = trained()
@@ -218,7 +229,7 @@ class TestWeeklyTopUp:
     def test_no_top_up_unless_pending(self):
         ln, lp = trained()
         d = decide(inputs("2026-11-20T21:30", 30.0, tou_tomorrow=False), ln, lp)
-        assert d.mode == MODE_DISCHARGE
+        assert d.mode == MODE_HOLD and d.phase == "off-peak"    # no charge, and no drain either
 
 
 class TestPredictGauge:

@@ -22,8 +22,12 @@ The rules, in order:
          with the learned discharge curve, start the charge as late as will still
          finish by mid-peak start, and hold before and after it.
      If there is already more than enough on board, keep discharging down to the target.
-  4. A weekly top-up to full after the last TOU day of the week, in "full" months.
-  5. Otherwise: discharge.
+  4. A weekly top-up to full after the last TOU day of the week, in "full" months,
+     then hold.
+  5. Otherwise, off-peak: hold in "full" months (winter weekends and holidays: little
+     solar to refill the battery, and spending it at the cheap rate only to buy it back
+     at the same rate costs the round-trip loss, a recovery charge at the floor and the
+     backup reserve); discharge in other months.
 
 A forecast only changes numbers inside these rules. It never starts a charge by itself.
 When the model is not trained yet, or the gauge cannot be read (missing, or frozen:
@@ -269,13 +273,20 @@ def decide(inp: PlanInputs, learner: Learner, profile: LoadProfile) -> Decision:
                     % (target, lead, mid_start), target_gauge=target, need_kwh=need, lead_hours=lead)
 
     # 4. Weekly top-up after the last TOU day of the week.
-    if inp.topup_pending and now.month in inp.full_months:
+    full_month = now.month in inp.full_months
+    if inp.topup_pending and full_month:
         if not inp.bank_full:
             return make(MODE_CHARGE, "top-up", "Weekly top-up: charging until the inverter stops.",
                         target_gauge=100.0)
-        return make(MODE_DISCHARGE, "top-up", "Weekly top-up finished.")
+        return make(MODE_HOLD, "top-up", "Weekly top-up finished: holding, the grid carries the house.")
 
-    # 5. Everything else.
+    # 5. Off-peak, not the night before a TOU day. In a full-charge month (winter weekends
+    #    and holidays) solar cannot refill the battery, and running it down at the cheap rate
+    #    only to buy it back at the same rate tonight costs the round-trip loss, a recovery
+    #    charge at the floor and the backup reserve: hold.
+    if full_month:
+        return make(MODE_HOLD, "off-peak",
+                    "Off-peak in a full-charge month: holding the battery, the grid carries the house.")
     return make(MODE_DISCHARGE, "off-peak", "Off-peak: solar first, then battery.")
 
 

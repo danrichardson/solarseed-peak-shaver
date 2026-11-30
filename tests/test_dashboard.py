@@ -174,9 +174,16 @@ class TestPlanSentence:
         assert text.endswith("Tomorrow's charge is planned from 21:00.")
         assert self.say(at(SUNDAY, 22), 50)[0].startswith("Tomorrow (Monday): ")
 
+    def test_winter_weekend_says_it_holds(self):
+        text, rt = self.say(datetime(2026, 11, 29, 15, 0), 60)         # a November Sunday
+        assert rt.decision.mode == MODE_HOLD
+        assert text == ("No peak prices today (Sunday). Off-peak in a full-charge month: holding the "
+                        "battery, the grid carries the house. Tomorrow's charge is planned from 21:00.")
+
     def test_thanksgiving_by_name(self):
         text, _ = self.say(at(datetime(2026, 11, 25), 22), 40)
-        assert text == "Peak is over for today. No peak prices tomorrow (Thanksgiving)."
+        assert text == ("Peak is over for today. No peak prices tomorrow (Thanksgiving). "
+                        "Off-peak in a full-charge month: holding the battery, the grid carries the house.")
         text, _ = self.say(at(datetime(2026, 11, 26), 12), 40)
         assert text.startswith("No peak prices today (Thanksgiving)")
 

@@ -219,7 +219,7 @@ class TestLearnedInControl:
         world.values["sensor.gauge"] = (100, "%")
         run(rt, datetime(2026, 11, 21, 9, 0), 2)
         assert not rt.topup_pending
-        assert fired(coord)[-1] == EVENT_CHARGE_STOP
+        assert fired(coord)[-1] == EVENT_PRESERVE_START       # full, then held for the weekend
 
     def test_tick_never_raises(self):
         rt, coord, world = make_runtime(planner="learned")
@@ -317,7 +317,7 @@ class TestTopUpLifecycle:
         assert rt.topup_pending
         run(rt, datetime(2026, 11, 21, 20, 58), 5)              # Saturday, 24 h later
         assert not rt.topup_pending
-        assert rt.decision.mode == MODE_DISCHARGE
+        assert rt.decision.mode == MODE_HOLD and rt.decision.phase == "off-peak"
 
     def test_picked_up_after_a_restart_later_that_evening(self):
         rt, coord, world = make_runtime(planner="learned")
