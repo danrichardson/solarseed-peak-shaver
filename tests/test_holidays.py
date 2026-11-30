@@ -123,7 +123,7 @@ class TestThanksgivingWeek:
         rt, coord, world = make_runtime(planner="learned")
         world.values["sensor.gauge"] = (30, "%")
         run(rt, datetime(2026, 11, 25, 20, 50), 60)           # Wednesday across 21:00 to 21:50
-        assert rt.decision.mode == MODE_DISCHARGE
+        assert rt.decision.mode == MODE_HOLD                  # November: hold, do not drain
         assert rt.decision.phase == "off-peak"
         assert not rt.topup_pending                           # not the last TOU day of the week
         assert EVENT_CHARGE_START not in fired(coord)

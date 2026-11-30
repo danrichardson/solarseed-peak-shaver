@@ -199,17 +199,17 @@ def plan_sentence(inp: PlanInputs | None, d: Decision | None, outlook: Outlook |
         text = "%sTomorrow (%s): %s." % (lead, day_name(nxt), _join(
             _night_part(inp, d, tomorrow.midpeak_start), _tail(inp, d, outlook) or "no forecast"))
     else:
+        plain = d.mode == MODE_DISCHARGE and d.phase != "top-up"
         if inp.is_tou_today:
             nxt = now.date() + timedelta(days=1)
             text = "Peak is over for today. No peak prices tomorrow (%s)." % (holiday_tomorrow or day_name(nxt))
         else:
-            text = "No peak prices today (%s): solar first, then battery." % (holiday_today or day_name(now.date()))
-            if inp.is_tou_tomorrow:
-                text += " Tomorrow's charge is planned from %s." % _hh(inp.peak_end)
-        if d.phase == "top-up":
+            text = "No peak prices today (%s)%s." % (holiday_today or day_name(now.date()),
+                                                     ": solar first, then battery" if plain else "")
+        if not plain:
             text += " " + d.reason
-        elif d.mode != MODE_DISCHARGE:
-            text += " " + d.reason
+        if not inp.is_tou_today and inp.is_tou_tomorrow:
+            text += " Tomorrow's charge is planned from %s." % _hh(inp.peak_end)
     if not in_control:
         text = "Shadow plan (classic planner in control): " + text
     return _clip(text)

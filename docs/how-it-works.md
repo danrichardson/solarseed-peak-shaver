@@ -1,6 +1,6 @@
 # How the Peak Shaver Works
 
-This reference records behavior by release through 0.9.3. Start with the
+This reference records behavior by release through 0.9.4. Start with the
 [handoff](HANDOFF.md) for the installed state, [0.9.1](#091-additions) for current
 tariffs and [0.9.3](#093-additions) for setup and planner defaults. The
 [0.8.2 holiday section](#082-additions) explains the holiday schedule.
@@ -30,7 +30,9 @@ flowchart TD
     Night -->|Yes| Precharge["Plan the precharge<br/>Hold when the target is reached"]
     Night -->|No| Weekly{"Weekly full charge due?"}
     Weekly -->|Yes| Full["Charge to full"]
-    Weekly -->|No| Offpeak["Use solar, then battery"]
+    Weekly -->|No| Month{"Full-charge month?"}
+    Month -->|Yes| Hold["Hold the battery<br/>grid carries the house"]
+    Month -->|No| Offpeak["Use solar, then battery"]
 ```
 
 - **Mid-peak:** estimate what will be left at peak start after serving the remaining
@@ -44,19 +46,30 @@ flowchart TD
   battery with a surplus above that target, the planner can let the surplus run down.
 - **Weekly full charge:** after the last TOU day of the week, finish the pending
   top-up in a full-charge month. Once it finishes, the usual off-peak rule applies.
+- **Other off-peak time (weekends, holidays):** in a full-charge month, hold the
+  battery and let the grid carry the house until the next pre-TOU night. In other
+  months, use solar first, then battery.
 
 ### Thanksgiving and winter weekends
 
 With the default PGE schedule, Thanksgiving and weekends are off-peak all day.
-Thanksgiving day reaches the final off-peak branch, so the house
-can draw down the battery under normal load. The AC500 can switch to grid and
-perform its own recovery charge at the floor. From 21:00 on Thanksgiving, the
-planner prepares for Friday and may start the full precharge. The Friday weekly
-top-up is a separate rule. [Thanksgiving tests](../tests/test_holidays.py#L114)
+In a full-charge month (November to January by default) those days hold the
+battery: the Friday top-up finishes full and the bank stays full through the
+weekend, with the grid carrying the house, until the Sunday 21:00 pre-TOU night.
+The evening before a holiday and the holiday itself hold the same way. From
+21:00 on Thanksgiving, the planner prepares for Friday. [Thanksgiving
+tests](../tests/test_holidays.py#L114)
 
-Holding through winter weekends was part of the November 13 backtest. That model
-also held on holidays and on the evening before them. The later replay and the
-released learned planner use solar-first operation as the off-peak fallback.
+Since 0.9.4. This restores what the classic planner did (its 21:05 Friday hold stayed in
+effect until Monday) and what the November 13 backtest assumed. v0.7.0 to v0.9.3
+used solar-first operation as the off-peak fallback in every month, so on a
+winter weekend the house could run the battery down at the off-peak rate, as far
+as the floor and the AC500's own recovery charge, and buy it back the same night
+at the same rate plus the round-trip loss, with no backup reserve in between.
+Outside the full-charge months the fallback is still solar first, then battery.
+How much solar the AC500 takes in its hold mode on a sunny winter weekend is still
+unmeasured; see the [winter off-peak handoff](winter-offpeak-handoff.md).
+
 The November 13 design decisions also called for a Friday full charge for
 calibration. The full charge and the decision about when to spend it are two
 different choices. [Early backtest](winter-2026-findings.md#6-backtest-first-cut-2026-11-13),

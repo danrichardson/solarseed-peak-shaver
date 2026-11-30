@@ -186,3 +186,22 @@ only as a cheap supervised check. Corrected the scratch test plan: turning the
 automations off leaves the planner's command check running, which would raise a false
 "inverter not responding" alert and a repair issue. The default is now to disable the
 Solarseed entry for the test. No code changed; 696 passed, 9 skipped.
+
+## 2026-11-29 - 0.9.4: winter weekends and holidays hold the battery
+
+**What we saw.** Sunday 11-29, after the Friday top-up: the inverter in PV_PRIORITY all
+day and the battery run down at the off-peak rate, to be bought back from 21:00 at the
+same rate for Monday. That is the released rule (v0.7.0 to v0.9.3: off-peak falls back
+to solar first, then battery, in every month), but not the owner's: the classic planner
+held from the Friday 21:05 hold to Monday, H6 in the analysis plan names off-peak drain
+as a cost, and no recorded decision dropped the weekend hold.
+
+**What changed (0.9.4).** In a full-charge month,
+off-peak time that is not a pre-TOU night (weekends, holidays, the evening before a
+holiday) holds, and a finished weekly top-up holds instead of releasing to the battery.
+Other months are unchanged. The dashboard sentence says so. Live mode history for this
+weekend has not been pulled yet (needs a temporary login).
+
+**Next review.** The first winter weekend on the change: AC input should match the
+load, the gauge should stay near full from the top-up to Sunday 21:00, and the Sunday
+night charge should be short. Watch sunny-weekend PV in hold for curtailment.
