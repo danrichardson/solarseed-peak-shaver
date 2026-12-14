@@ -69,6 +69,8 @@ def _night_start(inp: PlanInputs, d: Decision) -> tuple[float, bool]:
     if target is None:
         return gauge, False
     if d.mode == MODE_CHARGE:
+        if inp.bank_full:                   # full, kept on the grid: the gauge is what it reached
+            return gauge, False
         return max(gauge, target), target > gauge
     if d.mode == MODE_HOLD:
         if inp.bank_full:                   # the charge is over; the gauge is what it reached
@@ -124,7 +126,9 @@ def _night_part(inp: PlanInputs, d: Decision, mid_start: int) -> str:
     target = d.target_gauge
     if d.mode == MODE_CHARGE:
         if target is None or target >= 99.5:
-            return "charging until the inverter stops, then holding until %s" % by
+            if inp.bank_full:
+                return "full, kept full on grid power until %s" % by
+            return "charging to full, then on grid power until %s" % by
         return "charging to %s by %s" % (_pct(target), by)
     if d.mode == MODE_HOLD:
         if target is not None and inp.gauge is not None and target > inp.gauge + 0.5 and not inp.bank_full:
@@ -208,7 +212,7 @@ def plan_sentence(inp: PlanInputs | None, d: Decision | None, outlook: Outlook |
                                                      ": solar first, then battery" if plain else "")
         if not plain:
             text += " " + d.reason
-        if not inp.is_tou_today and inp.is_tou_tomorrow:
+        if not inp.is_tou_today and inp.is_tou_tomorrow and d.mode != MODE_CHARGE:
             text += " Tomorrow's charge is planned from %s." % _hh(inp.peak_end)
     if not in_control:
         text = "Shadow plan (classic planner in control): " + text

@@ -250,6 +250,16 @@ def decide(inp: PlanInputs, learner: Learner, profile: LoadProfile) -> Decision:
         if full_month or not ready or gauge is None:
             why = ("Full-charge month" if full_month else
                    "Model not trained yet" if not ready else no_gauge)
+            if full_month:
+                # Stay in charge mode once full: on a UPS-style inverter that is grid
+                # pass-through with the battery kept full. A hold is not neutral at full on
+                # the tested inverter (it runs the house from the battery until the gauge
+                # falls off full), and the night charge would re-arm several times.
+                if inp.bank_full:
+                    return make(MODE_CHARGE, "night", "%s: battery is full; the grid carries the house and keeps it full until %02d:00."
+                                % (why, mid_start), target_gauge=100.0)
+                return make(MODE_CHARGE, "night", "%s: charging to full, then the grid carries the house until %02d:00."
+                            % (why, mid_start), target_gauge=100.0)
             if inp.bank_full:
                 return make(MODE_HOLD, "night", "%s: battery is full, holding until %02d:00."
                             % (why, mid_start), target_gauge=100.0)
@@ -274,19 +284,19 @@ def decide(inp: PlanInputs, learner: Learner, profile: LoadProfile) -> Decision:
 
     # 4. Weekly top-up after the last TOU day of the week.
     full_month = now.month in inp.full_months
-    if inp.topup_pending and full_month:
-        if not inp.bank_full:
-            return make(MODE_CHARGE, "top-up", "Weekly top-up: charging until the inverter stops.",
-                        target_gauge=100.0)
-        return make(MODE_HOLD, "top-up", "Weekly top-up finished: holding, the grid carries the house.")
+    if inp.topup_pending and full_month and not inp.bank_full:
+        return make(MODE_CHARGE, "top-up", "Weekly top-up: charging until the inverter stops.",
+                    target_gauge=100.0)
 
     # 5. Off-peak, not the night before a TOU day. In a full-charge month (winter weekends
     #    and holidays) solar cannot refill the battery, and running it down at the cheap rate
     #    only to buy it back at the same rate tonight costs the round-trip loss, a recovery
-    #    charge at the floor and the backup reserve: hold.
+    #    charge at the floor and the backup reserve: stay on the grid with the battery kept
+    #    full. Charge mode, not hold: see the full-charge night above.
     if full_month:
-        return make(MODE_HOLD, "off-peak",
-                    "Off-peak in a full-charge month: holding the battery, the grid carries the house.")
+        return make(MODE_CHARGE, "off-peak",
+                    "Off-peak in a full-charge month: the grid carries the house and keeps the battery full.",
+                    target_gauge=100.0)
     return make(MODE_DISCHARGE, "off-peak", "Off-peak: solar first, then battery.")
 
 

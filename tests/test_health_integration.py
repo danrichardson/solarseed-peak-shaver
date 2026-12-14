@@ -25,8 +25,8 @@ def day_record(grade, days_ago, err=None):
                                                       "peak_end_error_pts": err}}
 
 
-def scoring_setup(learned_summary, history=(), snapshots=True, **overrides):
-    rt, coord, world = make_runtime(planner="learned", **overrides)
+def scoring_setup(learned_summary, history=(), snapshots=True, planner="learned", **overrides):
+    rt, coord, world = make_runtime(planner=planner, **overrides)
     rt.daily_summary = lambda: dict(learned_summary)
     coord.store._data["days"] = list(history)
     coord.store.async_save = AsyncMock()
@@ -126,6 +126,30 @@ class TestScoring:
         coord.hass.async_create_task = MagicMock()
         coord._on_daily_scoring_time(datetime(2026, 11, 21, 21, 10))      # a Saturday
         coord.hass.async_create_task.assert_not_called()
+
+
+def roomy_history(days=14):
+    """Days that ended far above classic's floor: a 10 kWh margin each."""
+    return [{"date": (datetime.now() - timedelta(days=n)).strftime("%Y-%m-%d"),
+             "battery_min_actual": 11.5, "min_safe_soc": 1.5} for n in range(days, 0, -1)]
+
+
+class TestConservativeAdvice:
+    """Classic's "reduce min_safe_soc or base_load" advice only means something when classic
+    decides the charge. Under the learned planner those settings do not size anything, and a
+    full-charge month ends every peak with a large margin on purpose."""
+
+    def test_no_advice_while_the_learned_planner_is_in_control(self, caplog):
+        rt, coord, _ = scoring_setup(summary(), history=roomy_history())
+        with caplog.at_level("WARNING"):
+            score(coord)
+        assert "conservative" not in caplog.text
+
+    def test_classic_in_control_still_gets_the_advice(self, caplog):
+        rt, coord, _ = scoring_setup(summary(), history=roomy_history(), planner="classic")
+        with caplog.at_level("WARNING"):
+            score(coord)
+        assert "conservative by" in caplog.text
 
 
 class TestUrgentNotify:

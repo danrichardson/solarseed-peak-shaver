@@ -148,7 +148,7 @@ The house runs on solar, then battery. Asked for at mid-peak start, when a top-u
 https://github.com/danrichardson/solarseed-peak-shaver/blob/main/blueprints/automation/solarseed_peak_shaver/preserve_start.yaml
 ```
 
-The battery keeps its charge and the grid carries the house. The learned planner holds on the night before a TOU day, from peak end until mid-peak start, around the night charge; the classic planner (legacy) after peak in its hold months. The mode must not discharge the battery. AC500: `TIME_CONTROL` (on the unit this was built with it passes the grid through and keeps the battery; what it does depends on the time-control windows set in the Bluetti app).
+The battery keeps its charge and the grid carries the house. The learned planner holds on the night before a TOU day, from peak end until mid-peak start, around a timed night charge (outside full-charge months; in them it stays in charge mode once full); the classic planner (legacy) after peak in its hold months. The mode must not discharge the battery. AC500: `TIME_CONTROL` (on the unit this was built with it passes the grid through and keeps the battery; what it does depends on the time-control windows set in the Bluetti app).
 
 The blueprints handle both `select` and `switch` entity types (a switch is turned on to charge and off otherwise; it has no hold). Automations of your own triggered by the three events work as well (see [Events](#events)).
 

@@ -40,27 +40,35 @@ flowchart TD
   the top-up as late as the estimated charge rate allows and stop by peak start.
 - **Before a day with higher rates:** plan from the prior evening through the start of
   mid-peak. The default full-charge months are November through January. In those
-  months, or when the gauge is unavailable or the model is still learning, charge to
-  full if needed and then hold. In other months, size the target from learned load
+  months, charge to full and stay in charge mode until mid-peak start: on a UPS-style
+  inverter that is grid pass-through with the battery kept full. When the gauge is
+  unavailable or the model is still learning, charge to full and then hold. In other months, size the target from learned load
   and discounted solar and time the charge to finish by mid-peak. While still on
   battery with a surplus above that target, the planner can let the surplus run down.
 - **Weekly full charge:** after the last TOU day of the week, finish the pending
   top-up in a full-charge month. Once it finishes, the usual off-peak rule applies.
-- **Other off-peak time (weekends, holidays):** in a full-charge month, hold the
-  battery and let the grid carry the house until the next pre-TOU night. In other
-  months, use solar first, then battery.
+- **Other off-peak time (weekends, holidays):** in a full-charge month, stay in
+  charge mode: the grid carries the house and keeps the battery full until the next
+  mid-peak start. In other months, use solar first, then battery.
 
 ### Thanksgiving and winter weekends
 
 With the default PGE schedule, Thanksgiving and weekends are off-peak all day.
-In a full-charge month (November to January by default) those days hold the
-battery: the Friday top-up finishes full and the bank stays full through the
-weekend, with the grid carrying the house, until the Sunday 21:00 pre-TOU night.
-The evening before a holiday and the holiday itself hold the same way. From
+In a full-charge month (November to January by default) those days keep the
+battery full on grid power: the Friday top-up finishes full and the inverter stays
+in charge mode through the weekend, with the grid carrying the house, until Monday's
+mid-peak start. The evening before a holiday and the holiday itself work the same way. From
 21:00 on Thanksgiving, the planner prepares for Friday. [Thanksgiving
 tests](../tests/test_holidays.py#L114)
 
-Since 0.9.4, configured full-charge months hold during off-peak weekends and holidays. Versions 0.7.0 through 0.9.3 used solar-first operation as the off-peak fallback in every month. Outside full-charge months the fallback remains solar first, then battery. Hold-mode PV routing and net savings require separate measurement.
+Since 0.9.5, full-charge months use charge mode rather than hold once the battery is
+full, at night and on off-peak days. On the tested AC500 the hold mode (TIME_CONTROL)
+is not neutral at full: it runs the house from the battery until the gauge drops off
+full, which made the night charge re-arm several times a night, and its reported gauge
+drifts down while idle. 0.9.4 held during off-peak weekends and holidays. One
+consequence: if Home Assistant stops in a full-charge month, the inverter is most
+likely left in charge mode, so the grid keeps carrying the house through mid-peak and
+peak until control returns; nothing on the inverter switches it back to battery. Versions 0.7.0 through 0.9.3 used solar-first operation as the off-peak fallback in every month. Outside full-charge months the fallback remains solar first, then battery. Hold-mode PV routing and net savings require separate measurement.
 
 A full-charge policy and the decision about when to use stored energy are separate choices. Household backtests and design records are retained privately.
 

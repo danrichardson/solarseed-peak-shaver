@@ -167,22 +167,46 @@ class TestLearnedInControl:
         run(rt, datetime(2026, 11, 16, 21, 0), 30)          # night before a TOU day, November
         assert fired(coord) == [EVENT_CHARGE_START]
 
-    def test_holds_when_the_inverter_reports_full(self):
+    def test_stays_in_charge_mode_when_the_inverter_reports_full(self):
         rt, coord, world = make_runtime(planner="learned")
         world.values["sensor.grid"] = (2400, "W")
         run(rt, datetime(2026, 11, 16, 21, 0), 3)
         world.values["sensor.gauge"] = (100, "%")
         world.values["sensor.grid"] = (600, "W")
         run(rt, datetime(2026, 11, 16, 23, 0), 3)
-        assert fired(coord)[-1] == EVENT_PRESERVE_START
+        assert rt._commanded == MODE_CHARGE                    # adopted the running charge
+        assert EVENT_PRESERVE_START not in fired(coord)        # full-charge month: no hold
         assert rt.bank_full
+
+    def test_a_winter_weekend_is_one_command_each_way(self):
+        # Friday peak end to Monday mid-peak start in a full-charge month: charge mode once,
+        # released once, however the gauge drifts while the grid passes through.
+        rt, coord, world = make_runtime(planner="learned")
+        world.values["sensor.gauge"] = (40, "%")               # on battery at Friday's peak end
+        run(rt, datetime(2026, 11, 20, 20, 55), 5)
+        world.values["sensor.grid"] = (2400, "W")
+        run(rt, datetime(2026, 11, 20, 21, 0), 30)             # top-up charging
+        world.values["sensor.grid"] = (600, "W")               # full: grid passes through
+        t = datetime(2026, 11, 21, 3, 0)
+        for gauge in (100, 99, 97, 96, 95, 98, 100, 99, 96, 100):
+            world.values["sensor.gauge"] = (gauge, "%")
+            run(rt, t, 30)
+            t += timedelta(hours=5)
+        world.values["sensor.gauge"] = (100, "%")
+        run(rt, datetime(2026, 11, 23, 6, 50), 10)             # Monday, just before mid-peak
+        world.values["sensor.grid"] = (0, "W")                 # on battery from 07:00
+        run(rt, datetime(2026, 11, 23, 7, 0), 10)
+        assert fired(coord) == [EVENT_CHARGE_START, EVENT_CHARGE_STOP]
+        assert rt.daily_summary()["command_retries"] == 0
 
     def test_releases_at_midpeak_start(self):
         rt, coord, world = make_runtime(planner="learned")
         world.values["sensor.gauge"] = (100, "%")
         world.values["sensor.grid"] = (600, "W")
         run(rt, datetime(2026, 11, 17, 6, 58), 4)
-        assert fired(coord) == [EVENT_CHARGE_STOP]          # the hold seen at 06:58 is kept, then released
+        # a start at 06:58 sees grid pass-through at full; the winter night asks for charge
+        # mode (keeps it full), then mid-peak releases it to the battery
+        assert fired(coord) == [EVENT_CHARGE_START, EVENT_CHARGE_STOP]
 
     def test_resends_a_command_the_inverter_ignored_then_alerts(self):
         rt, coord, world = make_runtime(planner="learned")
@@ -207,7 +231,7 @@ class TestLearnedInControl:
         world.values["sensor.grid"] = (600, "W")               # charging asked, nothing going in
         run(rt, datetime(2026, 11, 16, 22, 0), 15)
         assert rt.bank_full
-        assert fired(coord)[-1] == EVENT_PRESERVE_START
+        assert fired(coord) == [EVENT_CHARGE_START]             # full, and kept full on charge
 
     def test_weekly_topup_is_requested_after_the_last_tou_day(self):
         rt, coord, world = make_runtime(planner="learned")
@@ -219,7 +243,8 @@ class TestLearnedInControl:
         world.values["sensor.gauge"] = (100, "%")
         run(rt, datetime(2026, 11, 21, 9, 0), 2)
         assert not rt.topup_pending
-        assert fired(coord)[-1] == EVENT_PRESERVE_START       # full, then held for the weekend
+        assert fired(coord)[-1] == EVENT_CHARGE_START         # full, then kept full on grid
+        assert EVENT_PRESERVE_START not in fired(coord)
 
     def test_tick_never_raises(self):
         rt, coord, world = make_runtime(planner="learned")
@@ -317,7 +342,7 @@ class TestTopUpLifecycle:
         assert rt.topup_pending
         run(rt, datetime(2026, 11, 21, 20, 58), 5)              # Saturday, 24 h later
         assert not rt.topup_pending
-        assert rt.decision.mode == MODE_HOLD and rt.decision.phase == "off-peak"
+        assert rt.decision.mode == MODE_CHARGE and rt.decision.phase == "off-peak"
 
     def test_picked_up_after_a_restart_later_that_evening(self):
         rt, coord, world = make_runtime(planner="learned")
@@ -677,8 +702,8 @@ class TestFirstTickAfterStart:
         world.values["sensor.gauge"] = (100, "%")
         coord.entry.data[CONF_PLANNER] = "learned"
         n = len(fired(coord))
-        run(rt, datetime(2026, 11, 16, 23, 0), 5)              # inverter holding on a full bank
-        assert fired(coord)[n:] == []
+        run(rt, datetime(2026, 11, 16, 23, 0), 5)              # grid passing through a full bank
+        assert fired(coord)[n:] == [EVENT_CHARGE_START]        # winter: charge mode keeps it full
 
     def test_bank_full_survives_a_restart(self):
         rt, coord, world = make_runtime(planner="learned")
@@ -860,3 +885,90 @@ class TestPackSensors:
         rt, coord, world = _pack_runtime()
         coord.hass.states.get = lambda e: SimpleNamespace(state="1", attributes={"friendly_name": "Vatrer 3 Current"})
         assert pack_label(coord.hass, "sensor.whatever_current") == "Vatrer 3"
+
+
+class TestLongChargeStretches:
+    """0.9.5: in full-charge months one charge command can run from Friday's peak end to
+    Monday's mid-peak start. Once the bank has been full under that command, grid passing
+    straight through is a full bank, not an ignored command."""
+
+    def _full_weekend(self):
+        rt, coord, world = make_runtime(planner="learned")
+        coord._notify = MagicMock()
+        world.values["sensor.gauge"] = (45, "%")
+        run(rt, datetime(2026, 11, 20, 20, 58), 2)             # on battery at Friday's peak end
+        world.values["sensor.grid"] = (2400, "W")
+        run(rt, datetime(2026, 11, 20, 21, 0), 30)             # top-up charging
+        world.values["sensor.gauge"] = (100, "%")
+        world.values["sensor.grid"] = (600, "W")
+        run(rt, datetime(2026, 11, 21, 2, 0), 30)              # full: grid passes through
+        assert rt.bank_full
+        return rt, coord, world
+
+    def test_gauge_drift_after_full_is_not_an_ignored_command(self):
+        rt, coord, world = self._full_weekend()
+        world.values["sensor.gauge"] = (90, "%")               # gauge drifts, pack is full
+        run(rt, datetime(2026, 11, 21, 12, 0), 120)
+        assert not rt.bank_full
+        assert fired(coord) == [EVENT_CHARGE_START]
+        s = rt.daily_summary()
+        assert s["command_retries"] == 0 and s["commands_not_followed"] == 0
+        assert not any("not responding" in c.args[0] for c in coord._notify.call_args_list)
+
+    def test_falling_onto_battery_after_full_is_still_caught(self):
+        rt, coord, world = self._full_weekend()
+        world.values["sensor.gauge"] = (80, "%")
+        world.values["sensor.grid"] = (0, "W")                 # out of charge mode, on battery
+        run(rt, datetime(2026, 11, 21, 12, 0), 120)
+        assert fired(coord).count(EVENT_CHARGE_START) == 4      # first + 3 resends
+        assert rt.daily_summary()["commands_not_followed"] == 1
+
+    def test_full_bank_on_battery_at_the_top_cannot_tell(self):
+        assert mode_matches(MODE_CHARGE, 99, 0.0, 0.6, 0, 3, True) is None
+        assert mode_matches(MODE_CHARGE, 97, 0.0, 0.6, 0, 3, True) is False
+        assert mode_matches(MODE_CHARGE, 97, 0.6, 0.6, 0, 3, True) is None   # pass-through
+
+    def test_a_charge_that_never_starts_is_still_caught(self):
+        rt, coord, world = make_runtime(planner="learned")
+        world.values["sensor.gauge"] = (45, "%")
+        run(rt, datetime(2026, 11, 20, 20, 58), 2)
+        world.values["sensor.grid"] = (600, "W")               # passing through, not charging
+        run(rt, datetime(2026, 11, 20, 21, 0), 60)
+        assert fired(coord).count(EVENT_CHARGE_START) == 4      # first + 3 retries
+
+    def test_a_new_command_forgets_the_full_bank(self):
+        rt, coord, world = self._full_weekend()
+        world.values["sensor.gauge"] = (96, "%")               # drifted: no longer bank_full
+        run(rt, datetime(2026, 11, 22, 12, 0), 5)
+        assert rt._full_in_cmd and not rt.bank_full            # remembered for this command
+        world.values["sensor.grid"] = (0, "W")
+        run(rt, datetime(2026, 11, 23, 6, 59), 3)              # Monday mid-peak: discharge
+        assert fired(coord)[-1] == EVENT_CHARGE_STOP
+        assert not rt._full_in_cmd
+
+    def test_solar_over_the_load_cannot_tell_a_charge(self):
+        assert mode_matches(MODE_CHARGE, 60, 0.0, 0.4, 0.9, 3, False) is None
+
+
+class TestRestoreAfterRestart:
+    def test_a_long_running_command_is_restored_when_the_save_is_recent(self):
+        rt, coord, world = _trained_runtime()
+        now = datetime.now().replace(second=0, microsecond=0)
+        rt._commanded, rt._commanded_phase = MODE_CHARGE, "off-peak"
+        rt._commanded_at = now - timedelta(hours=40)           # Friday 21:00, Sunday now
+        rt._full_in_cmd = True
+        blob = rt.dump_state()
+        rt2, coord2, _ = _trained_runtime()
+        rt2.load_state(blob)
+        assert rt2._commanded == MODE_CHARGE and rt2._full_in_cmd
+
+    def test_a_stale_save_is_not_restored(self):
+        rt, coord, world = _trained_runtime()
+        now = datetime.now().replace(second=0, microsecond=0)
+        rt._commanded, rt._commanded_phase, rt._commanded_at = MODE_CHARGE, "off-peak", now
+        blob = rt.dump_state()
+        blob["saved"] = (now - timedelta(hours=3)).isoformat(timespec="seconds")
+        blob["commanded"]["at"] = (now - timedelta(hours=40)).isoformat(timespec="seconds")
+        rt2, _, _ = _trained_runtime()
+        rt2.load_state(blob)
+        assert rt2._commanded is None

@@ -99,11 +99,11 @@ class TestPeakOutlook:
         assert not o.covered and o.spare_kwh == 0.0
         assert rt.decision.shortfall_kwh > 0
 
-    def test_hold_at_full_starts_from_the_gauge_reached(self):
+    def test_full_in_a_full_charge_month_starts_from_the_gauge_reached(self):
         rt, _, world = planner_at(at(datetime(2026, 11, 17), 23), 98)
         rt.bank_full = True
         run(rt, at(datetime(2026, 11, 17), 23, 2), 1)
-        assert rt.decision.mode == MODE_HOLD
+        assert rt.decision.mode == MODE_CHARGE
         o = rt.outlook()
         assert o.start_gauge == pytest.approx(98) and not o.assumes_charge
 
@@ -165,7 +165,7 @@ class TestPlanSentence:
 
     def test_a_full_charge_month(self):
         text, _ = self.say(at(datetime(2026, 11, 17), 23), 40)
-        assert "Tomorrow (Wednesday): charging until the inverter stops, then holding until 07:00" in text
+        assert "Tomorrow (Wednesday): charging to full, then on grid power until 07:00" in text
 
     def test_weekend_friday_and_sunday(self):
         assert self.say(at(SATURDAY, 12), 50)[0] == "No peak prices today (Saturday): solar first, then battery."
@@ -174,16 +174,17 @@ class TestPlanSentence:
         assert text.endswith("Tomorrow's charge is planned from 21:00.")
         assert self.say(at(SUNDAY, 22), 50)[0].startswith("Tomorrow (Monday): ")
 
-    def test_winter_weekend_says_it_holds(self):
+    def test_winter_weekend_says_the_grid_keeps_it_full(self):
         text, rt = self.say(datetime(2026, 11, 29, 15, 0), 60)         # a November Sunday
-        assert rt.decision.mode == MODE_HOLD
-        assert text == ("No peak prices today (Sunday). Off-peak in a full-charge month: holding the "
-                        "battery, the grid carries the house. Tomorrow's charge is planned from 21:00.")
+        assert rt.decision.mode == MODE_CHARGE
+        assert text == ("No peak prices today (Sunday). Off-peak in a full-charge month: the grid "
+                        "carries the house and keeps the battery full.")   # already on charge
 
     def test_thanksgiving_by_name(self):
         text, _ = self.say(at(datetime(2026, 11, 25), 22), 40)
         assert text == ("Peak is over for today. No peak prices tomorrow (Thanksgiving). "
-                        "Off-peak in a full-charge month: holding the battery, the grid carries the house.")
+                        "Off-peak in a full-charge month: the grid carries the house and keeps the "
+                        "battery full.")
         text, _ = self.say(at(datetime(2026, 11, 26), 12), 40)
         assert text.startswith("No peak prices today (Thanksgiving)")
 

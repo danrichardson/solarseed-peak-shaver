@@ -115,16 +115,18 @@ class TestPeakAndMidPeak:
         ln, lp = trained()
         assert decide(inputs("2026-11-16T10:00", None), ln, lp).mode == MODE_DISCHARGE
 
-    def test_weekend_daytime_holds_in_full_months(self):
+    def test_weekend_daytime_stays_on_grid_with_a_full_battery_in_full_months(self):
         # Winter weekend: little solar, and the battery spent at the off-peak rate is bought
         # back at the same rate that night, plus the round-trip loss and any recovery charge.
+        # Charge mode (UPS pass-through) keeps it full; a hold runs the house from a full
+        # battery on the tested inverter.
         ln, lp = trained()
         for gauge, full in ((20.0, False), (85.0, False), (100.0, True)):
             d = decide(inputs("2026-11-21T12:00", gauge, tou_today=False, tou_tomorrow=False,
                               bank_full=full), ln, lp)
-            assert d.mode == MODE_HOLD and d.phase == "off-peak"
+            assert d.mode == MODE_CHARGE and d.phase == "off-peak" and d.target_gauge == 100.0
         d = decide(inputs("2026-11-22T15:00", 60.0, tou_today=False, tou_tomorrow=True), ln, lp)
-        assert d.mode == MODE_HOLD                      # Sunday afternoon, before the 21:00 charge
+        assert d.mode == MODE_CHARGE                    # Sunday afternoon, before the night
 
     def test_weekend_daytime_is_plain_discharge_outside_full_months(self):
         ln, lp = trained()
@@ -138,10 +140,25 @@ class TestNightFullMonths:
         d = decide(inputs("2026-11-16T21:00", 20.0), ln, lp)
         assert d.mode == MODE_CHARGE and d.target_gauge == 100.0
 
-    def test_holds_once_the_inverter_has_stopped(self):
+    def test_stays_in_charge_mode_once_full(self):
+        # A hold at full runs the house from the battery until the gauge falls off full,
+        # and the night charge then re-arms: charge mode keeps it full on grid instead.
         ln, lp = trained()
         d = decide(inputs("2026-11-17T04:00", 100.0, bank_full=True), ln, lp)
-        assert d.mode == MODE_HOLD
+        assert d.mode == MODE_CHARGE and d.target_gauge == 100.0
+        assert "keeps it full" in d.reason
+
+    def test_never_holds_in_a_full_charge_month(self):
+        ln, lp = trained()
+        for day, tou_today, tou_tomorrow in ((16, True, True), (20, True, False),
+                                             (21, False, False), (22, False, True)):
+            for hour in (0, 3, 6, 12, 18, 21, 23):
+                for gauge, full in ((40.0, False), (97.0, False), (100.0, True)):
+                    for pending in (False, True):
+                        d = decide(inputs("2026-11-%02dT%02d:00" % (day, hour), gauge,
+                                          tou_today=tou_today, tou_tomorrow=tou_tomorrow,
+                                          bank_full=full, topup_pending=pending), ln, lp)
+                        assert d.mode != MODE_HOLD, (day, hour, gauge, pending, d.reason)
 
     def test_at_99_it_keeps_charging(self):
         ln, lp = trained()
@@ -219,7 +236,7 @@ class TestWeeklyTopUp:
         assert going.mode == MODE_CHARGE
         done = decide(inputs("2026-11-21T10:00", 100.0, tou_today=False, tou_tomorrow=False,
                              topup_pending=True, bank_full=True), ln, lp)
-        assert done.mode == MODE_HOLD                   # full stays full for the weekend
+        assert done.mode == MODE_CHARGE                 # full stays full for the weekend
 
     def test_no_top_up_outside_full_months(self):
         ln, lp = trained()
@@ -229,7 +246,7 @@ class TestWeeklyTopUp:
     def test_no_top_up_unless_pending(self):
         ln, lp = trained()
         d = decide(inputs("2026-11-20T21:30", 30.0, tou_tomorrow=False), ln, lp)
-        assert d.mode == MODE_HOLD and d.phase == "off-peak"    # no charge, and no drain either
+        assert d.mode == MODE_CHARGE and d.phase == "off-peak"  # grid carries it, no drain
 
 
 class TestPredictGauge:

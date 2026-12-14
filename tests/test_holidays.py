@@ -119,14 +119,14 @@ class TestThanksgivingWeek:
         assert coord.holiday_preset == "pge"
         assert not coord.is_tou_day(THANKSGIVING)
 
-    def test_no_night_charge_before_the_holiday(self):
+    def test_the_night_before_the_holiday_keeps_the_battery_full_on_grid(self):
         rt, coord, world = make_runtime(planner="learned")
         world.values["sensor.gauge"] = (30, "%")
         run(rt, datetime(2026, 11, 25, 20, 50), 60)           # Wednesday across 21:00 to 21:50
-        assert rt.decision.mode == MODE_HOLD                  # November: hold, do not drain
-        assert rt.decision.phase == "off-peak"
+        assert rt.decision.mode == MODE_CHARGE                # November: off-peak, kept full
+        assert rt.decision.phase == "off-peak"                # not a night before a TOU day
         assert not rt.topup_pending                           # not the last TOU day of the week
-        assert EVENT_CHARGE_START not in fired(coord)
+        assert EVENT_PRESERVE_START not in fired(coord)
 
     def test_the_holiday_is_off_peak_all_day_and_not_scored(self):
         rt, coord, world = make_runtime(planner="learned")
@@ -134,7 +134,7 @@ class TestThanksgivingWeek:
         world.values["sensor.grid"] = (300, "W")
         run(rt, datetime(2026, 11, 26, 0, 0), 20 * 60)        # midnight to 20:00
         assert rt.decision.phase == "off-peak"
-        assert EVENT_CHARGE_START not in fired(coord)
+        assert EVENT_PRESERVE_START not in fired(coord)
         assert set(rt.daily_summary()["grid_kwh"]) == {"off-peak"}
         coord.hass.async_create_task = MagicMock()
         coord._on_daily_scoring_time(datetime(2026, 11, 26, 21, 10))
@@ -212,19 +212,19 @@ class TestHoldAtFull:
         world.values["sensor.gauge"] = (100, "%")
         world.values["sensor.grid"] = (0, "W")
         world.values["sensor.load"] = (600, "W")
-        run(rt, datetime(2026, 11, 23, 21, 3), 40)            # full: hold, battery carries the house
-        assert rt.decision.mode == MODE_HOLD
-        assert fired(coord).count(EVENT_PRESERVE_START) == 1
+        run(rt, datetime(2026, 11, 23, 21, 3), 40)            # full: battery carries the house
+        assert rt.decision.mode == MODE_CHARGE                # full-charge month: stays on charge
+        assert fired(coord) == [EVENT_CHARGE_START]           # one command for the whole night
         s = rt.daily_summary()
         assert s["command_retries"] == 0
         assert s["commands_not_followed"] == 0
         titles = [c.args[0] for c in coord._notify.call_args_list]
         assert not any("not responding" in t for t in titles)
 
-    def test_restart_at_full_adopts_the_plan_not_discharge(self):
+    def test_restart_at_full_in_a_full_charge_month_asks_for_charge_mode(self):
         rt, coord, world = make_runtime(planner="learned")
         world.values["sensor.gauge"] = (100, "%")
-        world.values["sensor.grid"] = (0, "W")
+        world.values["sensor.grid"] = (0, "W")                # a full bank carrying the house
         run(rt, datetime(2026, 11, 23, 22, 0), 5)
-        assert rt._commanded == MODE_HOLD
-        assert EVENT_PRESERVE_START not in fired(coord)       # first tick adopts, does not act
+        assert rt._commanded == MODE_CHARGE                   # grid pass-through, kept full
+        assert fired(coord) == [EVENT_CHARGE_START]

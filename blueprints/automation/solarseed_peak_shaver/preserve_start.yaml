@@ -3,10 +3,11 @@ blueprint:
   description: >
     Acts on the Solarseed Peak Shaver event `solarseed_peak_shaver_preserve_start`:
     puts the inverter in a mode that keeps the battery's charge and runs the
-    house from the grid. The learned planner holds on the night before a TOU
-    day, from peak end until mid-peak start (when charge_stop ends it): while
-    it waits for the night charge to begin and after the charge is done,
-    unless there is more on board than the day needs. The classic planner
+    house from the grid. Outside full-charge months the learned planner holds
+    on the night before a TOU day, from peak end until mid-peak start (when
+    charge_stop ends it): while it waits for the timed night charge to begin
+    and after the charge is done, unless there is more on board than the day
+    needs. In full-charge months it stays in charge mode instead. The classic planner
     (legacy) fires it after peak in its hold months. The mode you pick must not
     discharge the battery.
 

@@ -100,8 +100,13 @@ def mode_matches(mode: str, gauge: float | None, grid_kw: float, load_kw: float,
     where the grid legitimately carries the house).
     """
     if mode == MODE_CHARGE:
-        # near the top the charger tapers and may legitimately take almost nothing
-        if bank_full or gauge is None or gauge >= 95:
+        # near the top the charger tapers and may legitimately take almost nothing; a full
+        # bank in charge mode passes the grid through (the caller also passes bank_full once
+        # the bank has been full under this command); solar over the load hides a charge
+        if (bank_full and gauge is not None and gauge < FULL_GAUGE_PCT and grid_kw < 0.1
+                and load_kw >= 0.15 and pv_kw <= load_kw):
+            return False                # was full, now on battery: out of charge mode
+        if bank_full or gauge is None or gauge >= 95 or pv_kw > load_kw:
             return None
         return grid_kw > load_kw + 0.2
     if mode == MODE_DISCHARGE:
@@ -142,6 +147,7 @@ class LearnedRuntime:
         self._commanded_at: datetime | None = None
         self._commanded_phase: str | None = None
         self._retries = 0
+        self._full_in_cmd = False       # the bank has been full under the current command
         self._mismatch_min = 0
         self._alerted = False
         self._idle_charge_min = 0
@@ -197,9 +203,19 @@ class LearnedRuntime:
                 age = (datetime.now() - datetime.fromisoformat(cmd.get("at", ""))).total_seconds()
             except (TypeError, ValueError):
                 age = None
-            if cmd.get("mode") in (MODE_CHARGE, MODE_DISCHARGE, MODE_HOLD) and age is not None and 0 <= age < 5400:
+            # A command is kept across a short restart. Since 0.9.5 one command can run for
+            # days (a winter weekend in charge mode), so the save's age is what counts; a blob
+            # without one (older versions) falls back to the command's own age.
+            try:
+                saved_age = (datetime.now() - datetime.fromisoformat(blob.get("saved") or "")).total_seconds()
+            except (TypeError, ValueError):
+                saved_age = None
+            recent = saved_age if saved_age is not None else age
+            if (cmd.get("mode") in (MODE_CHARGE, MODE_DISCHARGE, MODE_HOLD) and age is not None and age >= 0
+                    and recent is not None and 0 <= recent < 5400):
                 self._commanded, self._commanded_phase = cmd["mode"], cmd.get("phase")
                 self._commanded_at = datetime.fromisoformat(cmd["at"])
+                self._full_in_cmd = bool(cmd.get("full_seen", False))
             late = blob.get("late_events")
             self._late = [dict(e) for e in late if isinstance(e, dict)][-LATE_KEEP:] if isinstance(late, list) else []
             day = blob.get("day") or {}
@@ -231,6 +247,7 @@ class LearnedRuntime:
                 "mode": self._commanded,
                 "phase": self._commanded_phase,
                 "at": self._commanded_at.isoformat(timespec="seconds") if self._commanded_at else None,
+                "full_seen": self._full_in_cmd,
             },
             "day": {
                 "date": self._day.isoformat() if self._day else None,
@@ -831,6 +848,7 @@ class LearnedRuntime:
             return
         if d.mode != self._commanded:
             _LOGGER.info("Learned planner: %s -> %s (%s)", self._commanded, d.mode, d.reason)
+            self._full_in_cmd = False
             self._fire(d.mode, gauge)
             if self._commanded is not None or d.mode != MODE_DISCHARGE:
                 self.coord._notify("Solarseed - %s" % d.mode.capitalize(), d.reason)
@@ -839,12 +857,16 @@ class LearnedRuntime:
             self._dirty = True
             self.hass.async_create_task(self.async_save())
             return
+        if self.bank_full and not self._full_in_cmd:
+            self._full_in_cmd = True
+            self._dirty = True
         if self._commanded_at is None or None in (grid, load):
             return
         waited = (now - self._commanded_at).total_seconds() / 60.0
         if waited < VERIFY_AFTER_MIN:
             return
-        ok = mode_matches(d.mode, gauge, grid, load, pv, self.coord.gauge_floor, self.bank_full)
+        full = self.bank_full or (d.mode == MODE_CHARGE and self._full_in_cmd)
+        ok = mode_matches(d.mode, gauge, grid, load, pv, self.coord.gauge_floor, full)
         if ok is not False:
             self._mismatch_min = 0
             return

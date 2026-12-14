@@ -1146,9 +1146,11 @@ class PeakShaverCoordinator(DataUpdateCoordinator[dict[str, float]]):
             midpeak_charge,
         )
 
-        # Conservative bias advisory
+        # Conservative bias advisory. Only classic sizes its charge from min_safe_soc and
+        # base_load; under the learned planner (full-charge months end each peak with a
+        # large margin on purpose) the advice would point at settings that change nothing.
         rolling_margin = self.store.rolling_margin(days=14)
-        if rolling_margin is not None and rolling_margin > 2.0:
+        if self.planner != PLANNER_LEARNED and rolling_margin is not None and rolling_margin > 2.0:
             _LOGGER.warning(
                 "Algorithm is conservative by %.1f kWh on average over 14 days. "
                 "Consider reducing min_safe_soc or base_load.",
