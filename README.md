@@ -1,44 +1,72 @@
 # [Solarseed](https://johnnysolarseed.org) Peak Shaver
 
-**A Home Assistant integration for solar + battery peak shaving.**
+**A Home Assistant integration that plans battery charging around time-of-use rates.**
 
-If you have solar panels, a battery, and time-of-use electricity rates, this integration figures out how much to charge your battery overnight so you can ride through the expensive hours on solar and stored energy - instead of paying peak rates to the grid.
+The learned planner uses measured battery charge/discharge curves, hourly inverter
+load and a Solcast forecast to prepare for expensive hours. It checks the plan each
+minute and requests charge, hold or discharge through three automation blueprints.
+A new install with load and grid power sensors starts with learned control.
 
-## The problem it solves
+**Installing today?** Use [release 0.9.5](https://github.com/danrichardson/solarseed-peak-shaver/releases/tag/v0.9.5).
+The `main` branch contains the unreleased 1.0.0 candidate. See the
+[changelog](CHANGELOG.md) for the differences.
 
-You're on TOU rates. You have solar and a battery. Every night you face the same question: *how much should I charge from the grid while rates are cheap, so I don't get caught buying power at peak prices tomorrow?*
+## How it works
 
-Charge too much and you wasted money on grid power you didn't need - the sun would have covered it. Charge too little and you're buying power at 3-5x the off-peak rate during the evening peak.
+1. During peak, use solar and battery. The planner never requests grid charging in peak;
+   the inverter's own low-battery recovery can still draw grid power.
+2. During mid-peak, top up only if the expected peak load plus reserve would be short,
+   as late as the learned charge rate allows, finishing by peak start.
+3. Before a TOU day, charge to full in the configured full-charge months (November,
+   December and January by default). Other months use learned demand and discounted
+   solar to size and time the charge. An untrained model falls back to full precharge.
+4. In full-charge months, stay in charge mode once full (grid pass-through on a UPS-style
+   inverter) at night and through off-peak weekends and holidays, after a weekly top-up.
+   Other months use solar first, then battery.
+5. Report the plan, expected peak-end gauge and measured TOU import cost. Health grades
+   use grid import, handovers, prediction error, frozen readings and command failures.
 
-The Peak Shaver answers that question automatically, every night, using your solar forecast. It handles the calculations, monitors your battery, sends you notifications, and tells your inverter what to do - through automation blueprints you configure once.
+Hold is a requested inverter behavior. It does not guarantee a flat battery gauge,
+no battery draw, or useful PV routing. The inverter's internal schedule matters.
+The reported gauge and learned energy estimate are not independent capacity meters.
+The integration does not manage outage reserve or replace inverter protections.
 
-It has two planners. The **learned planner** measures how your battery charges and runs down and what your house draws hour by hour, and plans from that; a new install with the sensors it needs starts with it in control (see [Learned planner](#learned-planner)). The **classic planner** is the original one, described next; it is **legacy** from 0.9.3: still selectable and still computing beside the learned one, with no new features.
+The **classic planner is legacy** and remains selectable. It uses battery kWh,
+a flat load estimate and a solar simulation; it still computes beside learned control.
+Existing entries keep their selected planner. See the [runtime reference](docs/how-it-works.md)
+for both planners, restart behavior, tariff rules and accounting limits.
 
-## How it works (the classic planner, legacy)
+## Dashboard
 
-1. Runs at your scheduled hours (default: 3, 4, 5, 6 AM) and whenever the solar forecast updates
-2. Reads your current battery level and the hourly solar production forecast
-3. Projects your battery level at mid-peak start, accounting for overnight drain
-4. Simulates hour-by-hour through mid-peak and peak: solar production minus your base load
-5. Finds the lowest point - if the battery would drop below your safety floor, calculates exactly how much more charge you need
-6. Fires an event to start grid charging (or confirms no charging is needed)
-7. Monitors the battery and fires a stop event when the target is reached
-8. Sends you notifications at each step (if enabled)
+[The stock-card dashboard](dashboards/solarseed.yaml) shows the current decision,
+next peak, seven graded days, predictions and optional pack trends. Edit its entity
+IDs before pasting it into a new dashboard's raw editor. Creating a dashboard is a
+separate setup step; the integration does not install one automatically.
 
-### Three-tier rate awareness
+![Dashboard preview with invented data](docs/dashboard.png)
 
-The shaver understands three rate periods: off-peak, mid-peak, and peak. This matters because if there's going to be a deficit during peak, it's better to charge during mid-peak at a moderate rate than to buy power at full peak pricing. The forecast recalculation window runs from your overnight schedule hours through peak start - so a forecast update during mid-peak can still trigger a charge decision before the most expensive hours hit.
+This is a drawn preview using sample data, not a Home Assistant screenshot. Native
+frontend verification is still pending; see [P6 status](ROADMAP.md).
 
-For PGE's Time of Day plan as an example: mid-peak is 7 AM - 5 PM and peak 5 PM - 9 PM on weekdays, off-peak the rest of the time; the integration's PGE defaults are $0.1670/kWh mid-peak and $0.4313/kWh peak. Your own hours and prices go in the Tariff screen. (`tools/analyze_performance.py`, an offline tool for exported CSVs, prices with its own fixed rates of $0.09, $0.18 and $0.44, not with your tariff.)
+## Limits and cost reporting
 
-### Off-peak battery hold
+Only the Bluetti AC500 family has been tested. Other inverters need equivalent
+modes and supervised verification. Forecast input is Solcast-shaped, and the tariff
+must fit one mid-peak window followed by one peak window (two-price plans are accepted).
+Prices are USD/kWh. Defaults are examples, not a subscription to utility rate updates.
 
-During low-solar months (configurable, default Nov-March), the integration fires a hold event at the end of peak hours. The idea: in winter, your solar won't refill the battery tomorrow. Instead of letting it drain overnight on household loads, the integration tells your inverter to hold the current battery level and draw from the grid for everything else. Your stored energy stays put until the next peak window when you actually need it. The next morning's scheduled calculation run takes over from there, deciding whether any additional off-peak charging is needed.
+Health's dollars are **mid-peak plus peak inverter grid-import cost**, excluding
+night charging. Off-peak price is optional and unset by default. Even when entered,
+it does not turn Health into a whole-cycle cost or net-savings report. Minute samples
+and rounded daily totals cannot resolve tiny imports as precisely as recorder history.
+Compare complete metered cycles at comparable stored energy before claiming savings.
+The offline CSV analysis tool uses its own fixed rates, not your configured tariff;
+check those assumptions before interpreting its cost estimates.
 
 ## What you need
 
 - **Home Assistant 2024.12 or later** (the settings menu needs it: the options flow reads its config entry the way Home Assistant provides it from 2024.12; the dashboard needs 2024.10, the blueprints 2024.8).
-- **A battery and inverter** whose operating mode Home Assistant can set (a `select` or a `switch`), with sensors for the battery: its energy in kWh (a template of percent times capacity works) and, for the learned planner, the inverter's AC output power (house load) and AC input power (from the grid), plus its own battery percent and solar input if it has them. Tested on one inverter family only, a Bluetti AC500; the integration never talks to the inverter itself, so others work if their modes can charge from grid, run on battery, and hold the battery while the grid carries the house.
+- **A battery and inverter** whose operating mode Home Assistant can set (a `select` or a `switch`), with sensors for the battery: its energy in kWh (a template of percent times capacity works) and, for the learned planner, the inverter's AC output power (house load) and AC input power (from the grid), plus its own battery percent and solar input if it has them. Tested on one inverter family only, a Bluetti AC500; the integration never talks to the inverter itself, so others may work if their modes can charge from grid, run on battery, and hold the battery while the grid carries the house.
 - **The [Solcast PV Forecast](https://github.com/BJReplay/ha-solcast-solar) integration** for the solar forecast. Only Solcast's shape is read (hourly detail in a `detailedHourly` or `detailedForecast` attribute, which Solcast's options can turn on); Forecast.Solar and others do not have it, and the integration then sees no solar and raises a repair notice saying so.
 - **Time-of-use electricity rates** that fit three windows a day: off-peak, then mid-peak running straight into peak, peak ending by 23:00. A plan with only two prices (no mid-peak) is accepted; the learned planner then holds the battery on grid power from the night charge until peak start, which is right by price but has not yet been watched on an inverter. A plan with two peak windows a day is refused in the form.
 
@@ -56,7 +84,7 @@ During low-solar months (configurable, default Nov-March), the integration fires
 
 ### Manual
 
-Copy `custom_components/solarseed_peak_shaver` into your Home Assistant `config/custom_components/` directory. Copy the `blueprints` folder into your Home Assistant `config/blueprints/` directory. Restart.
+Download the source archive for the release you want and extract it. Copy `custom_components/solarseed_peak_shaver` into your Home Assistant `config/custom_components/` directory. Copy the `blueprints` folder into your Home Assistant `config/blueprints/` directory. Restart.
 
 ## Setup
 
@@ -68,9 +96,9 @@ Every field in the forms says what to pick and what happens if you leave it empt
 
 | Setting | What to pick | Example |
 |---------|--------------|---------|
-| Battery energy sensor (kWh) | Required. The energy in the battery now | `sensor.available_battery_kwh` |
+| Battery energy sensor (kWh) | Required. Your battery energy reading; percent-based estimates must become unavailable when the source is missing | `sensor.available_battery_kwh` |
 | Solar forecast sensor (today) | Required. Solcast's today forecast | `sensor.solcast_pv_forecast_forecast_today` |
-| Usable battery capacity | Full to empty, in kWh | Your configured kWh scale |
+| Usable battery capacity | Configured kWh scale for classic and gauge fallback; a percent-based helper is not a capacity measurement | Your configured scale |
 | Average house load | The classic planner's load, and the learned one's until it has history | 0.6 kW |
 | Minimum safe energy (classic planner, legacy) | Keep the default if you use the learned planner | 1.5 kWh |
 | Solar production today | Optional; for the classic planner's forecast scoring | (empty) |
@@ -148,7 +176,7 @@ The house runs on solar, then battery. Asked for at mid-peak start, when a top-u
 https://github.com/danrichardson/solarseed-peak-shaver/blob/main/blueprints/automation/solarseed_peak_shaver/preserve_start.yaml
 ```
 
-The battery keeps its charge and the grid carries the house. The learned planner holds on the night before a TOU day, from peak end until mid-peak start, around a timed night charge (outside full-charge months; in them it stays in charge mode once full); the classic planner (legacy) after peak in its hold months. The mode must not discharge the battery. AC500: `TIME_CONTROL` (on the unit this was built with it passes the grid through and keeps the battery; what it does depends on the time-control windows set in the Bluetti app).
+The battery keeps its charge and the grid carries the house. Outside full-charge months, the learned planner can hold before and after a timed night charge. The classic planner can hold after peak in its configured hold months. The mode must not discharge the battery. AC500: `TIME_CONTROL` (on the unit this was built with it passes the grid through and keeps the battery; what it does depends on the time-control windows set in the Bluetti app).
 
 The blueprints handle both `select` and `switch` entity types (a switch is turned on to charge and off otherwise; it has no hold). Automations of your own triggered by the three events work as well (see [Events](#events)).
 
@@ -207,20 +235,6 @@ stops. Switching back to `classic` is the same one setting.
 
 Details: [docs/how-it-works.md](docs/how-it-works.md).
 
-### Dashboard (0.9.2)
-
-[`dashboards/solarseed.yaml`](dashboards/solarseed.yaml) is a ready dashboard made of stock
-cards only (Home Assistant 2024.10 or later). It answers, in order: what it is doing now and
-why; whether the next peak will be covered; how the last seven graded days went, in grades
-and dollars; what it predicted against what happened; and the third-party packs' capacity
-trend, if you track packs. Create a new dashboard, open its raw configuration editor, and
-paste the file; set your battery gauge (and pack sensors) in the id list at the top first.
-
-![The dashboard, drawn with invented data](docs/dashboard.png)
-
-The picture uses invented numbers and is drawn by a script from the file's own cards and
-templates, not photographed in Home Assistant.
-
 ## On-demand recalculation
 
 You don't have to wait for the next scheduled run. There are two ways to trigger the calculation immediately:
@@ -229,7 +243,7 @@ You don't have to wait for the next scheduled run. There are two ways to trigger
 
 **Service call** - Call `solarseed_peak_shaver.recalculate` from Developer Tools > Services, scripts, or automations. No parameters needed.
 
-Both methods run the full calculation, update all sensors, and fire events exactly as a scheduled run would.
+Both request a coordinator refresh. With classic in control, its normal action and startup guards apply. With learned in control, the classic calculation remains a comparison; the minute runtime makes control decisions.
 
 ## Events
 
@@ -237,9 +251,9 @@ The integration fires these events on the Home Assistant event bus. The blueprin
 
 | Event | When | Data |
 |-------|------|------|
-| `solarseed_peak_shaver_charge_start` | Charging is needed | current_soc, target_soc, charge_needed, solar_forecast |
-| `solarseed_peak_shaver_charge_stop` | Target reached or no charging needed | current_soc, target_soc |
-| `solarseed_peak_shaver_preserve_start` | Off-peak battery hold triggered | current_soc, month |
+| `solarseed_peak_shaver_charge_start` | Request grid charge | Learned: planner, gauge, target_gauge, reason; classic: SOC/charge fields |
+| `solarseed_peak_shaver_charge_stop` | Request solar/battery operation | Learned: planner, gauge, target_gauge, reason; classic: SOC fields |
+| `solarseed_peak_shaver_preserve_start` | Request hold | Learned: planner, gauge, target_gauge, reason; classic: SOC/month fields |
 
 ## Background
 

@@ -355,7 +355,8 @@ class LearnedRuntime:
         pv = self._power_kw(c.pv_power_entity)
         pv_ok = pv is not None or not c.pv_power_entity     # a configured but unreadable PV sensor is a gap
 
-        self._roll_day(now)
+        # Book an interval before rolling past its date (especially at midnight).
+        self._roll_day(now - timedelta(hours=hours) if 0 < hours <= Learner.MAX_SAMPLE_HOURS else now)
         self._update_staleness(now, hours)
         if self.data_stale:                                 # frozen readings count as missing
             gauge = grid = load = pv = None
@@ -364,14 +365,12 @@ class LearnedRuntime:
 
         if None not in (gauge, grid, load) and pv_ok and 0 < hours <= Learner.MAX_SAMPLE_HOURS:
             self.learner.sample(gauge, max(grid, 0.0), max(load, 0.0), max(pv, 0.0), hours)
-            self._day_kwh[now.hour] = self._day_kwh.get(now.hour, 0.0) + max(load, 0.0) * hours
-            self._day_cover[now.hour] = self._day_cover.get(now.hour, 0.0) + hours
-            period = c.period_at(now)               # off-peak all day on a non-TOU day
-            self._grid_kwh[period] = self._grid_kwh.get(period, 0.0) + max(grid, 0.0) * hours
+            self._book_energy(now, hours, max(grid, 0.0), max(load, 0.0))
             self._dirty = True
         elif hours > Learner.MAX_SAMPLE_HOURS or None in (gauge, grid, load) or not pv_ok:
             self.learner.sample(0.0, 0.0, 0.0, 0.0, 0.0)       # gap: drop the open stretch
 
+        self._roll_day(now)
         self._update_bank_full(gauge, grid, load)
         self._update_topup(now)
 
@@ -588,6 +587,23 @@ class LearnedRuntime:
         phase = self._decide(now, gauge).phase
         _LOGGER.info("After start the inverter looks to be in %s mode (%s); continuing from there", mode, phase)
         self._commanded, self._commanded_phase, self._commanded_at = mode, phase, now
+
+    def _book_energy(self, now: datetime, hours: float, grid_kw: float, load_kw: float) -> None:
+        """Split the sampled interval at clock hours, including tariff/day boundaries.
+
+        The current power reading still estimates the preceding interval. This is
+        minute sampling, not recorder integration; do not claim billing precision.
+        """
+        start = now - timedelta(hours=hours)
+        while start < now:
+            end = min(now, start.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1))
+            elapsed = (end - start).total_seconds() / 3600.0
+            self._roll_day(start)
+            self._day_kwh[start.hour] = self._day_kwh.get(start.hour, 0.0) + load_kw * elapsed
+            self._day_cover[start.hour] = self._day_cover.get(start.hour, 0.0) + elapsed
+            period = self.coord.period_at(start)
+            self._grid_kwh[period] = self._grid_kwh.get(period, 0.0) + grid_kw * elapsed
+            start = end
 
     def _roll_day(self, now: datetime) -> None:
         today = now.date()

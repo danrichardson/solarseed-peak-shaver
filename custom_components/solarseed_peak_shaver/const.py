@@ -2,7 +2,7 @@
 
 DOMAIN = "solarseed_peak_shaver"
 NAME = "Solarseed Peak Shaver"
-VERSION = "0.9.5"
+VERSION = "1.0.0"
 
 # --- Config keys ---
 CONF_BATTERY_CAPACITY = "battery_capacity"
